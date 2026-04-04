@@ -1,4 +1,9 @@
 # ⚖️ LegalTech E-Discovery Engine (V2.0) | Plateforme Forensique & Analyse Sémantique
+## 🎯 Aperçu de la Solution
+
+![Juris Sensus AI - LegalTech NLP Engine Showcase](./juris-sensus-showcase.png)
+
+*Figure 1 : Visualisation de la plateforme Juris Sensus AI. De l'ingestion d'archives chaotiques à la prise de décision stratégique souveraine, avec mesure d'impact (ROI, Conformité, Urbanisation SI).*
 
 > *🇺🇸 An advanced NLP and forensic analysis platform designed for Legal and HR departments to automate compliance audits and risk detection.*
 > *🇫🇷 Une plateforme d'investigation légale (E-Discovery) conçue pour les directions juridiques et RH, automatisant l'audit de conformité et la détection de risques.*
