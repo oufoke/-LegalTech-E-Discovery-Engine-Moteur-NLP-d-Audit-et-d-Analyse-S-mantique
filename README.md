@@ -30,28 +30,28 @@ Conception de l'**E-Discovery Engine V2**, un produit logiciel local et souverai
 
 Le système est architecturé pour s'exécuter sur une machine locale standard, orchestrant plusieurs moteurs d'analyse vers une interface utilisateur (Streamlit).
 
-```mermaid
+````mermaid
 graph TD
-    subgraph 1. Ingestion & Filtrage
+    subgraph sg1 ["1. Ingestion & Filtrage"]
         A[Archives: PST, SQL, PDF] -->|ingestion.py| B(Data Vault Central)
         B -->|prefilter.py| C{Filtre Lexical Haute Vitesse}
     end
     
-    subgraph 2. Moteurs d'Analyse Profonde (NLP)
+    subgraph sg2 ["2. Moteurs d'Analyse Profonde (NLP)"]
         C -->|Documents Suspects| D[classify_emails.py : Zero-Shot AI]
         D --> E[Moteur Fraude & Preuves]
         D --> F[Moteur Audit RPS]
         D --> G[Moteur Incohérences Logiques]
     end
     
-    subgraph 3. Restitution (UI)
+    subgraph sg3 ["3. Restitution (UI)"]
         E & F & G --> H[Dashboard Interactif : streamlit_app.py]
         H --> I[Rapports Forensiques : generate_reports.py]
     end
     
     style H fill:#f39c12,stroke:#fff,stroke-width:2px,color:#fff
     style D fill:#004494,stroke:#fff,stroke-width:2px,color:#fff
-```
+````
 
 ---
 
