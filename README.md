@@ -1,113 +1,132 @@
-# ⚖️ Juris Sensus AI | Moteur E-Discovery & Analyse Sémantique Souveraine
+# Juris Sensus — Trouver les documents qui comptent dans un corpus massif
 
-## 🎯 Aperçu de la Solution
+> 🇫🇷 Pipeline NLP d'investigation documentaire (e-discovery) en exécution locale, conçu pour les corpus que l'on ne peut pas envoyer dans le cloud.
+> 🇬🇧 A local-first NLP pipeline for document investigation (e-discovery), built for corpora that cannot leave the machine.
 
-![Juris Sensus AI - LegalTech NLP Engine Showcase](./juris-sensus-showcase.png)
-
-*Figure 1 : Visualisation de la plateforme Juris Sensus AI. De l'ingestion d'archives hétérogènes à la restitution de preuves sémantiques exploitables, en exécution 100% locale.*
-
-> *🇺🇸 A sovereign NLP and forensic analysis engine for legal and HR investigations: semantic audit of massive document corpora, running fully offline.*
-> *🇫🇷 Un moteur d'investigation légale (E-Discovery) automatisant l'audit sémantique de corpus documentaires massifs, en exécution locale et souveraine.*
-
-*(🔒 Note : Le code source et le corpus sont privés. Ce dépôt documente l'architecture logicielle, les choix de conception et les résultats de performance mesurés.)*
+*(🔒 Code source et données non publiés. Ce dépôt documente l'architecture, les arbitrages et les limites du système.)*
 
 ---
 
-## 📉 1. Le Problème Métier (Business Context)
+## Le problème
 
-Les directions juridiques, les équipes d'audit et les DRH font face à des volumes massifs de correspondances lors d'enquêtes de conformité (fraudes, litiges, risques psychosociaux).
+Lors d'une enquête de conformité — fraude, litige, risques psychosociaux — il faut lire des milliers de documents pour en isoler quelques dizaines qui comptent. L'audit manuel coûte cher, et l'attention humaine se dégrade après quelques centaines de pages.
 
-* **Le coût de l'audit manuel :** isoler des signaux faibles dans des milliers de documents hétérogènes prend des semaines, et l'attention humaine se dégrade sur la durée.
-* **Le risque de sécurité :** externaliser des documents sensibles vers des LLM publics expose l'organisation à des violations du RGPD et à la perte du secret des affaires. Pour beaucoup de corpus, le cloud n'est simplement pas une option.
+La réponse évidente serait d'envoyer le corpus à un modèle de langage hébergé. Sur des correspondances internes sensibles, ce n'est pas une option : c'est une sortie de données vers un tiers, avec les conséquences RGPD et de secret des affaires que ça implique.
 
-**La contrainte de départ n'était pas la performance — c'était la souveraineté.** Le corpus traité ne pouvait pas quitter la machine. Toute l'architecture en découle.
-
----
-
-## 💡 2. La Solution (Product Vision)
-
-Un moteur d'investigation local qui ingère des archives brutes et les fait passer au crible d'algorithmes spécialisés, avec restitution dans un tableau de bord interactif.
-
-* **Proposition de valeur :** donner à un investigateur une cartographie sémantique de son corpus, sans qu'un seul document ne sorte de son poste (Zero Data Leak).
-* **Modules d'investigation :**
-  * 🕵️ **Détection de fraude (`analyze_fraud_emails.py`)** — croisement des communications avec des bases SQL pour isoler les incohérences factuelles.
-  * 🧠 **Analyse comportementale (`detect_insidious_attacks.py`)** — identification de schémas de communication hostile et de risques psychosociaux.
-  * ⏱️ **Audit de cohérence (`analyze_inconsistencies.py`)** — repérage des contradictions factuelles ou temporelles.
+Le problème réel n'est donc pas « comment classer des documents », mais **comment classer des documents sans que ces documents quittent la machine**.
 
 ---
 
-## 🏗️ 3. Architecture du Système & Pipeline Forensique
+## Ce que fait le système
 
-Le système s'exécute sur une machine locale standard et orchestre plusieurs moteurs d'analyse vers une interface Streamlit.
+Un pipeline en trois temps :
+
+1. **Préfiltre lexical** — écarte rapidement la masse des documents sans intérêt, sur des critères peu coûteux.
+2. **Classification zero-shot** — les documents retenus passent devant un modèle qui les rapproche d'étiquettes formulées en langage naturel.
+3. **Restitution** — tableau de bord de navigation dans les documents retenus, et génération de rapports.
+
+C'est un **outil de pré-tri avec relecture humaine**, pas un système de décision. Cette distinction est structurante et se retrouve dans toutes les limites listées plus bas.
+
+### Le mécanisme, en clair
+
+Une classification classique demande un corpus annoté : des milliers d'exemples étiquetés à la main, puis un entraînement. Le zero-shot supprime cette étape. On fournit au modèle un document et des étiquettes en langage naturel, et il indique laquelle correspond le mieux.
+
+Le mécanisme sous-jacent est l'inférence d'implication : le modèle a été entraîné à juger si une phrase découle d'une autre. Le document sert de prémisse, chaque étiquette est transformée en hypothèse — « ce texte décrit un comportement hostile répété » — et le modèle note à quel point l'hypothèse découle du document.
+
+**Le levier de performance principal n'est pas le modèle : c'est la formulation des étiquettes.** Écrire « RPS » ou décrire le comportement recherché en une phrase produit des résultats très différents. C'est une décision de conception, pas un réglage technique.
+
+---
+
+## Architecture
 
 ```mermaid
 graph TD
-    subgraph sg1 ["1. Ingestion & Filtrage"]
-        A[Archives: PST, SQL, PDF] -->|ingestion.py| B(Data Vault Central)
-        B -->|prefilter.py| C{Filtre Lexical Haute Vitesse}
+    subgraph sg1 ["1. Ingestion & filtrage"]
+        A[Archives: PST, SQL, PDF] -->|ingestion| B(Corpus local)
+        B -->|prefilter| C{Filtre lexical}
     end
 
-    subgraph sg2 ["2. Moteurs d'Analyse Profonde (NLP)"]
-        C -->|Documents Suspects| D[classify_emails.py : Zero-Shot AI]
-        D --> E[Moteur Fraude & Preuves]
-        D --> F[Moteur Audit RPS]
-        D --> G[Moteur Incohérences Logiques]
+    subgraph sg2 ["2. Classification"]
+        C -->|Documents retenus| D[Classification zero-shot]
+        D --> E[Moteur fraude]
+        D --> F[Moteur RPS]
+        D --> G[Moteur incohérences]
     end
 
-    subgraph sg3 ["3. Restitution (UI)"]
-        E & F & G --> H[Dashboard Interactif : streamlit_app.py]
-        H --> I[Rapports Forensiques : generate_reports.py]
+    subgraph sg3 ["3. Restitution"]
+        E & F & G --> H[Tableau de bord]
+        H --> I[Rapports]
     end
-
-    style H fill:#f39c12,stroke:#fff,stroke-width:2px,color:#fff
-    style D fill:#004494,stroke:#fff,stroke-width:2px,color:#fff
 ```
 
-**Le choix d'architecture structurant :** un filtre lexical haute vitesse en amont du NLP. Passer 3 600 documents au Zero-Shot directement serait ruineux en temps de calcul sur une machine contrainte. Le préfiltre réduit le volume soumis aux modèles lourds d'un ordre de grandeur — c'est ce qui rend l'exécution locale viable.
+---
+
+## Stack
+
+* **Modèle** — mDeBERTa-v3, classification zero-shot par inférence d'implication, multilingue
+* **Exécution** — locale, 16 Go de RAM, aucun appel d'API externe
+* **Pipeline** — Python, scripts d'ingestion (PST, extraction SQL)
+* **Interface** — Streamlit
+* **Sortie** — rapports Markdown / PDF
 
 ---
 
-## 🚀 4. Performance (Résultats Mesurés)
+## Décisions & arbitrages
 
-Le système a été développé et validé sur un **corpus réel** — documents authentiques, hétérogènes et non structurés, avec un enjeu d'investigation concret. Ce n'est pas un dataset public nettoyé.
+*Section rétrospective : elle documente les choix faits pendant le projet et ce qu'ils ont coûté.*
 
-| Indicateur | Valeur | Nature |
-|---|---|---|
-| Volume traité | **3 609 documents complexes** | Mesuré |
-| Temps de traitement complet | **< 4 heures** | Mesuré |
-| Documents critiques extraits et catégorisés | **~650** | Mesuré |
-| Environnement d'exécution | **16 Go RAM, 100% local, zéro appel API** | Mesuré |
-| Baseline lecture humaine | **~3 semaines** | ⚠️ **Estimée** (temps de lecture unitaire × volume) |
+### Exécution locale plutôt que cloud
 
-**Précision méthodologique :** les 4 heures sont chronométrées. Les 3 semaines sont une baseline estimée à partir d'un temps de qualification unitaire par document — aucun audit humain n'a été mené en parallèle pour la valider. Le rapport entre les deux est donc un **ordre de grandeur assumé**, pas une mesure contrôlée.
+**Contexte.** Corpus de correspondances sensibles.
+**Décision.** Aucune sortie de données. Tout tourne sur une machine standard.
+**Ce que ça coûte.** L'accès aux modèles les plus capables est fermé. Il faut un modèle compact, moins bon sur l'implicite — ce qui est précisément la faiblesse du système aujourd'hui.
+**Alternative écartée.** API d'un fournisseur de modèles : meilleure qualité, mais la contrainte de confidentialité était non négociable, pas optimisable.
 
----
+### Zero-shot plutôt qu'un modèle entraîné
 
-## 🎯 5. Portée & Limites
+**Contexte.** Pas de corpus annoté disponible, et l'annoter aurait coûté les semaines de lecture que le projet cherchait à supprimer.
+**Décision.** Zero-shot, pour obtenir un premier résultat sans dépense d'annotation.
+**Ce que ça coûte.** Des performances inférieures à ce qu'un modèle entraîné sur le domaine atteindrait, et des scores non calibrés.
+**Suite logique, non réalisée.** Utiliser les sorties du système pour constituer un jeu annoté à moindre coût, puis entraîner dessus.
 
-**Ce que ce projet démontre :**
-* La conception d'un pipeline NLP de bout en bout, de l'ingestion brute à la restitution décisionnelle.
-* La capacité à faire tourner de la classification sémantique sous contrainte matérielle forte, sans dépendance cloud.
-* Un choix d'architecture dicté par une contrainte de confidentialité réelle, pas par une préférence technique.
+### Préfiltre lexical avant le modèle
 
-**Ce que ce projet ne démontre pas :**
-* Un déploiement contractualisé chez un client externe, avec SLA, recette et support.
-* Une validation sur plusieurs corpus de natures différentes — les performances sont établies sur un seul corpus.
+**Contexte.** La classification est l'étape coûteuse ; la majorité des documents sont sans intérêt.
+**Décision.** Un filtre lexical rapide en amont, le modèle ne traite que le reste.
+**Ce que ça coûte.** Le filtre peut écarter un document pertinent formulé sans les termes attendus. C'est un arbitrage rappel contre coût, assumé en faveur du coût.
 
 ---
 
-## 🛠️ 6. Stack Technique
+## Limites connues
 
-* **IA / NLP :** Zero-Shot Classification (mDeBERTa-v3, Hugging Face), optimisée pour la sémantique juridique et RH francophone.
-* **Pipeline & Data Prep :** Python 3.x, scripts d'ingestion (PST, extraction SQL, PDF).
-* **Frontend & Visualisation :** Streamlit, dashboards interactifs.
-* **Restitution :** génération automatisée de rapports (Markdown / PDF).
+* **Le système rate l'implicite.** Il attrape un sujet quand il est nommé. L'allusion, l'ironie, la menace enrobée lui échappent — or c'est souvent le signal faible que cherche une enquête. Les faux négatifs sont probablement concentrés là, c'est-à-dire au pire endroit.
+* **Les scores ne sont pas des probabilités.** Le seuil de décision est calé empiriquement et se déplace dès qu'on reformule une étiquette. Deux formulations équivalentes ne donnent pas la même échelle.
+* **Les classes rares produisent beaucoup de faux positifs.** Quand la cible est rare, même un bon taux d'erreur noie le signal sous le bruit.
+* **Les documents longs sont segmentés.** La fenêtre du modèle est limitée ; un échange long doit être découpé, et le découpage peut casser le contexte qui portait le sens.
+* **Le préfiltre est un point aveugle.** Ce qu'il écarte n'est jamais revu.
 
 ---
 
-## 👤 Auteur
+## Ce qui n'a pas été mesuré
 
-**Oumar Fodé Kebe** — *Senior Data Product Manager*
-> Gouvernance data et IA appliquée. Je transforme des systèmes data complexes en produits décisionnels fiables.
+Pas de précision, pas de rappel, pas de jeu de référence annoté à la main. Le chiffre avancé est un **gain de temps de traitement**, pas une performance de classification.
 
-[Portfolio](https://oufoke.github.io/) · [LinkedIn](https://www.linkedin.com/in/oumarfodek/)
+C'est la limite principale du projet, et elle explique le positionnement : sans mesure de précision, aucune décision ne peut s'appuyer sur ces sorties seules.
+
+**Ce qu'il faudrait faire.** Annoter manuellement un échantillon de quelques centaines de documents, mesurer précision et rappel par classe, et publier le résultat quel qu'il soit.
+
+---
+
+## Difficultés rencontrées
+
+* **La contrainte mémoire.** Faire tenir la chaîne complète sur 16 Go a dicté le choix du modèle et imposé le préfiltre. La contrainte matérielle a précédé le choix technique, pas l'inverse.
+* **L'ingestion de formats hétérogènes.** PST, PDF, extractions SQL : le travail d'ingestion a représenté une part importante du temps, bien au-delà de ce qui était prévu.
+* ⟪À COMPLÉTER⟫ *Ajouter ici la difficulté concrète que tu as réellement rencontrée sur la formulation des étiquettes — combien de versions, quel écart de résultat.*
+
+---
+
+## Volumétrie
+
+⟪À TRANCHER⟫ *Une seule formulation doit survivre ici, sur le CV et sur le portfolio.*
+Traitement de 3 609 documents en moins de 4 heures, contre plusieurs semaines de lecture humaine estimée.
+*Préciser la nature du corpus : professionnel anonymisé, jeu public, ou corpus de test généré.*
